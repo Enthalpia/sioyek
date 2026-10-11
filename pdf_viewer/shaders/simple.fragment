@@ -6,5 +6,5 @@ in vec2 uvs;
 uniform sampler2D pdf_texture;
 
 void main(){
-    color = vec4(texture(pdf_texture, uvs).rgb, 1.0);
+    color = texture(pdf_texture, uvs);
 }

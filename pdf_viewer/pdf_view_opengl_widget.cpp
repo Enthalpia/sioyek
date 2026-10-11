@@ -497,7 +497,8 @@ void PdfViewOpenGLWidget::render_line_window(GLuint program, float gl_vertical_p
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
     glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+        TRANSPARENT_PAGES ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
     //glBufferData(GL_ARRAY_BUFFER, sizeof(line_data), line_data, GL_DYNAMIC_DRAW);
     //glDrawArrays(GL_LINES, 0, 2);
 
@@ -563,11 +564,23 @@ void PdfViewOpenGLWidget::render_highlight_window(GLuint program, NormalizedWind
         glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ZERO, GL_ONE, GL_ZERO);
     }
     else {
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+            TRANSPARENT_PAGES ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
     }
     glDisable(GL_CULL_FACE);
 
     glUseProgram(program);
+    // Unblended borders/lines and inversion must write opaque pixels. Otherwise
+    // straight RGB with partial alpha is invalid in Qt's premultiplied framebuffer.
+    const bool solid_overlay = TRANSPARENT_PAGES &&
+        (flags & (HRF_BORDER | HRF_UNDERLINE | HRF_STRIKE | HRF_INVERTED));
+    float previous_opacity = 1.0f;
+    if (solid_overlay) {
+        glGetUniformfv(program, shared_gl_objects.highlight_opacity_uniform_location, &previous_opacity);
+        if (flags & HRF_INVERTED) {
+            glUniform1f(shared_gl_objects.highlight_opacity_uniform_location, 1.0f);
+        }
+    }
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
 
@@ -605,6 +618,9 @@ void PdfViewOpenGLWidget::render_highlight_window(GLuint program, NormalizedWind
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 
+    if (solid_overlay) {
+        glUniform1f(shared_gl_objects.highlight_opacity_uniform_location, 1.0f);
+    }
     if (flags & HRF_BORDER) {
         float line_data[] = {
             window_rect.x0, window_rect.y0,
@@ -625,6 +641,9 @@ void PdfViewOpenGLWidget::render_highlight_window(GLuint program, NormalizedWind
     if (flags & HRF_STRIKE) {
         glDisable(GL_BLEND);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    if (solid_overlay) {
+        glUniform1f(shared_gl_objects.highlight_opacity_uniform_location, previous_opacity);
     }
 }
 
@@ -764,6 +783,10 @@ PdfViewOpenGLWidget::PdfViewOpenGLWidget(DocumentView* document_view, PdfRendere
     is_helper(is_helper)
 {
     creation_time = QDateTime::currentDateTime();
+    // Portal helpers are standalone QOpenGLWidgets, not children of MainWidget.
+    if (TRANSPARENT_PAGES && parent == nullptr) {
+        setAttribute(Qt::WA_TranslucentBackground);
+    }
 
     QSurfaceFormat format;
 #ifdef SIOYEK_ANDROID
@@ -774,6 +797,7 @@ PdfViewOpenGLWidget::PdfViewOpenGLWidget(DocumentView* document_view, PdfRendere
     //    format.setSwapBehavior(QSurfaceFormat::SwapBehavior::SingleBuffer);
     //    format.setSwapInterval(0);
     format.setSamples(4);
+    if (TRANSPARENT_PAGES) format.setAlphaBufferSize(8);
     format.setProfile(QSurfaceFormat::CoreProfile);
     this->setFormat(format);
 
@@ -973,6 +997,9 @@ void PdfViewOpenGLWidget::draw_overview_background(){
 
     float bg_color[] = { 1.0f, 1.0f, 1.0f };
     get_background_color(bg_color);
+    if (TRANSPARENT_PAGES) {
+        bg_color[0] = bg_color[1] = bg_color[2] = 0.0f;
+    }
     glDisable(GL_BLEND);
 
     glUseProgram(shared_gl_objects.highlight_program);
@@ -980,7 +1007,7 @@ void PdfViewOpenGLWidget::draw_overview_background(){
     glBindBuffer(GL_ARRAY_BUFFER, shared_gl_objects.vertex_buffer_object);
     glBufferData(GL_ARRAY_BUFFER, sizeof(border_vertices), border_vertices, GL_DYNAMIC_DRAW);
     glUniform3fv(shared_gl_objects.highlight_color_uniform_location, 1, bg_color);
-    glUniform1f(shared_gl_objects.highlight_opacity_uniform_location, 0.3f);
+    glUniform1f(shared_gl_objects.highlight_opacity_uniform_location, TRANSPARENT_PAGES ? 0.0f : 0.3f);
     glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 }
 
@@ -1200,7 +1227,9 @@ void PdfViewOpenGLWidget::render_page(int page_number, bool in_overview, ColorPa
             glBindTexture(GL_TEXTURE_2D, texture);
         }
         else {
-            if (!SHOULD_DRAW_UNRENDERED_PAGES) {
+            // A placeholder must not replace transparent paper with inherited
+            // highlight color/opacity while the page texture is being prepared.
+            if (!SHOULD_DRAW_UNRENDERED_PAGES || TRANSPARENT_PAGES) {
                 continue;
             }
             float white[3] = {1, 1, 1};
@@ -1297,7 +1326,7 @@ void PdfViewOpenGLWidget::render_page(int page_number, bool in_overview, ColorPa
                 });
 
 
-            if (PAGE_SEPARATOR_WIDTH > 0) {
+            if (PAGE_SEPARATOR_WIDTH > 0 && !TRANSPARENT_PAGES) {
 
                 NormalizedWindowRect separator_window_rect = DocumentRect(separator_rect, page_number).to_window_normalized(document_view);
                 rect_to_quad(separator_window_rect, page_vertices);
@@ -1352,7 +1381,7 @@ void PdfViewOpenGLWidget::my_render(QPainter* painter) {
 
     if (!valid_document()) {
 
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClearColor(0.0f, 0.0f, 0.0f, TRANSPARENT_PAGES ? 0.0f : 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
         if (is_helper) {
@@ -2486,7 +2515,12 @@ void PdfViewOpenGLWidget::render_transparent_background() {
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (TRANSPARENT_PAGES) {
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+            GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    } else {
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
 
     glBindBuffer(GL_ARRAY_BUFFER, shared_gl_objects.vertex_buffer_object);
     glBufferData(GL_ARRAY_BUFFER, sizeof(bar_data), bar_data, GL_DYNAMIC_DRAW);
@@ -3244,6 +3278,11 @@ void PdfViewOpenGLWidget::render_compiled_drawings() {
         glUniform3fv(shared_gl_objects.compiled_dot_color_uniform_location, 26, mode_highlight_colors);
 
         glEnable(GL_BLEND);
+        if (TRANSPARENT_PAGES) {
+            // Antialiased dots emit straight RGB and coverage alpha.
+            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+                GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        }
         glDrawElements(GL_TRIANGLE_STRIP, scratchpad->cached_compiled_drawing_data->n_dot_elements, GL_UNSIGNED_INT, 0);
         glDisable(GL_BLEND);
 
@@ -3255,7 +3294,8 @@ void PdfViewOpenGLWidget::render_drawings(DocumentView* dv, const std::vector<Fr
     if (drawings.size() == 0) return;
 
     glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+        TRANSPARENT_PAGES ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
     glEnable(GL_DEPTH_TEST);
     glClear(GL_DEPTH_BUFFER_BIT);
 
@@ -3791,7 +3831,12 @@ bool PdfViewOpenGLWidget::can_use_cached_scratchpad_framebuffer() {
 }
 
 void PdfViewOpenGLWidget::clear_background_color() {
-    if (color_mode == ColorPalette::Dark) {
+    if (TRANSPARENT_PAGES) {
+        // The desktop also shows through the canvas outside page bounds.
+        // Transparent framebuffer pixels must have premultiplied (zero) RGB.
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    else if (color_mode == ColorPalette::Dark) {
         glClearColor(DARK_MODE_BACKGROUND_COLOR[0], DARK_MODE_BACKGROUND_COLOR[1], DARK_MODE_BACKGROUND_COLOR[2], 1.0f);
     }
     else if (color_mode == ColorPalette::Custom) {

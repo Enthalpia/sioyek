@@ -925,6 +925,7 @@ MainWidget::MainWidget(fz_context* mupdf_context,
 
     setMouseTracking(true);
     setAcceptDrops(true);
+    if (TRANSPARENT_PAGES) setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_DeleteOnClose);
     setAttribute(Qt::WA_AcceptTouchEvents);
 
@@ -9985,16 +9986,31 @@ QJsonArray MainWidget::get_all_json_states() {
     return result;
 }
 
+static bool save_viewer_screenshot(const QPixmap& pixmap, const QString& path) {
+    if (TRANSPARENT_PAGES && (path.endsWith(".jpg", Qt::CaseInsensitive) || path.endsWith(".jpeg", Qt::CaseInsensitive))) {
+        // JPEG cannot store alpha. Flatten against white instead of relying on
+        // the image plugin's treatment of transparent framebuffer pixels.
+        QPixmap opaque(pixmap.size());
+        opaque.fill(Qt::white);
+        QPainter painter(&opaque);
+        painter.drawPixmap(opaque.rect(), pixmap);
+        painter.end();
+        return opaque.save(path);
+    }
+    return pixmap.save(path);
+}
+
 void MainWidget::screenshot(std::wstring file_path) {
     QPixmap pixmap(size());
+    if (TRANSPARENT_PAGES) pixmap.fill(Qt::transparent);
     render(&pixmap, QPoint(), QRegion(rect()));
-    pixmap.save(QString::fromStdWString(file_path));
+    save_viewer_screenshot(pixmap, QString::fromStdWString(file_path));
 }
 
 void MainWidget::framebuffer_screenshot(std::wstring file_path) {
     QImage image = opengl_widget->grabFramebuffer();
     QPixmap pixmap = QPixmap::fromImage(image);
-    pixmap.save(QString::fromStdWString(file_path));
+    save_viewer_screenshot(pixmap, QString::fromStdWString(file_path));
 
     //QPixmap pixmap(size());
     //render(&pixmap, QPoint(), QRegion(rect()));
@@ -12010,7 +12026,7 @@ void MainWidget::screenshot_js(QString file_path, QJsonObject window_rect_js) {
             render(&pixmap, QPoint(), QRegion(rect()));
             pixmap = pixmap.copy(window_qrect);
 
-            pixmap.save(file_path);
+            save_viewer_screenshot(pixmap, file_path);
         }
     }
     else {

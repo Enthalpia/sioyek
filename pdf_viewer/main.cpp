@@ -85,7 +85,11 @@
 
 std::string APPLICATION_VERSION = "2.0.0";
 int DATABASE_VERSION = 2;
+#ifdef SIOYEK_TRANSPARENCY_DEV
+std::wstring APPLICATION_NAME = L"sioyek-transparency-dev";
+#else
 std::wstring APPLICATION_NAME = L"sioyek";
+#endif
 std::string LOG_FILE_NAME = "sioyek_log.txt";
 std::ofstream LOG_FILE;
 
@@ -229,6 +233,24 @@ void configure_paths() {
     Path parent_path(QCoreApplication::applicationDirPath().toStdWString());
     std::string exe_path = utf8_encode(QCoreApplication::applicationFilePath().toStdWString());
 
+#ifdef SIOYEK_TRANSPARENCY_DEV
+    // Development builds never share assets, preferences, or databases with an installation.
+    standard_data_path = parent_path.slash(L"data");
+    standard_data_path.create_directories();
+    default_config_path = parent_path.slash(L"prefs.config");
+    default_keys_path = parent_path.slash(L"keys.config");
+    user_config_paths.push_back(parent_path.slash(L"prefs_user.config"));
+    user_keys_paths.push_back(parent_path.slash(L"keys_user.config"));
+    database_file_path = standard_data_path.slash(L"test.db");
+    local_database_file_path = standard_data_path.slash(L"local.db");
+    global_database_file_path = standard_data_path.slash(L"shared.db");
+    last_opened_file_address_path = standard_data_path.slash(L"last_document_path.txt");
+    auto_config_path = standard_data_path.slash(L"auto.config");
+    downloaded_papers_path = standard_data_path.slash(L"downloads");
+    tutorial_path = parent_path.slash(L"tutorial.pdf");
+    shader_path = parent_path.slash(L"shaders");
+    return;
+#endif
     shader_path = parent_path.slash(L"shaders");
 
 
@@ -451,6 +473,14 @@ MainWidget* handle_args(const QStringList& arguments, QLocalSocket* origin=nullp
 
     if (!parser->parse(arguments)) {
         std::wcout << parser->errorText().toStdWString() << L"\n";
+        return nullptr;
+    }
+
+    if (parser->isSet("transparent-pages") && !TRANSPARENT_PAGES) {
+        const QByteArray message("This instance is opaque. Use --new-instance --transparent-pages to open a transparent viewer.\n");
+        if (origin) { origin->write(message); origin->flush(); }
+        else { std::cerr << message.constData(); }
+        delete parser;
         return nullptr;
     }
 
@@ -701,6 +731,14 @@ int main(int argc, char* args[]) {
     //load_npy(":/data/embedding.npy", embedding_weights, &nrows, &ncols);
     //load_npy(":/data/linear.npy", linear_weights, &nrows, &ncols);
 
+    // Parse options before selecting the surface format, honoring option values
+    // and the `--` delimiter instead of mistaking a filename/value for a flag.
+    QStringList startup_arguments;
+    for (int i = 0; i < argc; ++i) startup_arguments.append(QString::fromLocal8Bit(args[i]));
+    QCommandLineParser* startup_parser = get_command_line_parser();
+    TRANSPARENT_PAGES = startup_parser->parse(startup_arguments) && startup_parser->isSet("transparent-pages");
+    delete startup_parser;
+
     QSurfaceFormat format;
 #ifdef SIOYEK_ANDROID
     format.setVersion(3, 1);
@@ -713,6 +751,7 @@ int main(int argc, char* args[]) {
     //    format.setSwapInterval(0);
     format.setProfile(QSurfaceFormat::CoreProfile);
     format.setSamples(4);
+    if (TRANSPARENT_PAGES) format.setAlphaBufferSize(8);
     QSurfaceFormat::setDefaultFormat(format);
 
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts, true);
@@ -783,7 +822,14 @@ int main(int argc, char* args[]) {
 
 #ifndef SIOYEK_ANDROID
     std::string instance_name_string = "sioyek";
+#ifdef SIOYEK_TRANSPARENCY_DEV
+    instance_name_string = "sioyek-transparency-dev";
+#endif
     char* instance_name = get_argv_value(argc, args, "--instance-name");
+
+    if (TRANSPARENT_PAGES && instance_name == nullptr) {
+        instance_name_string += "-transparent";
+    }
 
     if (instance_name) {
         instance_name_string = instance_name;

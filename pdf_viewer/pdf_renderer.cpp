@@ -1,6 +1,8 @@
 #include "pdf_renderer.h"
 #include "utils.h"
+#include "config.h"
 #include <qdatetime.h>
+#include <cmath>
 
 extern bool LINEAR_TEXTURE_FILTERING;
 extern int NUM_V_SLICES;
@@ -192,7 +194,8 @@ GLuint PdfRenderer::find_rendered_page(std::wstring path, int page, bool should_
                     // often not powers of two, we set the unpack alignment to 1 (no alignment) 
 
                     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, cached_resp.pixmap->w, cached_resp.pixmap->h, 0, GL_RGB, GL_UNSIGNED_BYTE, cached_resp.pixmap->samples);
+                    const GLenum pixel_format = cached_resp.pixmap->alpha ? GL_RGBA : GL_RGB;
+                    glTexImage2D(GL_TEXTURE_2D, 0, pixel_format, cached_resp.pixmap->w, cached_resp.pixmap->h, 0, pixel_format, GL_UNSIGNED_BYTE, cached_resp.pixmap->samples);
                     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
                     // don't need the pixmap anymore
@@ -581,11 +584,11 @@ void PdfRenderer::run(int thread_index) {
                 //else {
                 if (req.slice_index == -1) {
                     if (req.should_render_annotations) {
-                        rendered_pixmap = fz_new_pixmap_from_page_number(mupdf_context, doc, req.page, transform_matrix, fz_device_rgb(mupdf_context), 0);
+                        rendered_pixmap = fz_new_pixmap_from_page_number(mupdf_context, doc, req.page, transform_matrix, fz_device_rgb(mupdf_context), TRANSPARENT_PAGES ? 1 : 0);
                     }
                     else {
                         fz_page* page = fz_load_page(mupdf_context, doc, req.page);
-                        rendered_pixmap = fz_new_pixmap_from_page_contents(mupdf_context, page, transform_matrix, fz_device_rgb(mupdf_context), 0);
+                        rendered_pixmap = fz_new_pixmap_from_page_contents(mupdf_context, page, transform_matrix, fz_device_rgb(mupdf_context), TRANSPARENT_PAGES ? 1 : 0);
                         fz_drop_page(mupdf_context, page);
                     }
                 }
@@ -595,9 +598,13 @@ void PdfRenderer::run(int thread_index) {
 
                     fz_irect bbox = get_index_irect(rect, req.slice_index, transform_matrix, req.num_h_slices, req.num_v_slices);
 
-                    rendered_pixmap = fz_new_pixmap_with_bbox(mupdf_context, fz_device_rgb(mupdf_context), bbox, nullptr, 0); // todo: use alpha
+                    rendered_pixmap = fz_new_pixmap_with_bbox(mupdf_context, fz_device_rgb(mupdf_context), bbox, nullptr, TRANSPARENT_PAGES ? 1 : 0);
 
-                    fz_clear_pixmap_with_value(mupdf_context, rendered_pixmap, 0xFF);
+                    if (TRANSPARENT_PAGES) {
+                        fz_clear_pixmap(mupdf_context, rendered_pixmap);
+                    } else {
+                        fz_clear_pixmap_with_value(mupdf_context, rendered_pixmap, 0xFF);
+                    }
                     fz_device* draw_device = fz_new_draw_device(mupdf_context, transform_matrix, rendered_pixmap);
 
                     if (req.should_render_annotations) {
@@ -614,7 +621,22 @@ void PdfRenderer::run(int thread_index) {
                 }
 
                 if (GAMMA != 1.0f) {
-                    fz_gamma_pixmap(mupdf_context, rendered_pixmap, GAMMA);
+                    if (rendered_pixmap->alpha) {
+                        // MuPDF stores premultiplied RGB. Apply gamma to straight RGB,
+                        // then premultiply again so antialiased edges remain correct.
+                        for (int y = 0; y < rendered_pixmap->h; ++y) {
+                            unsigned char* pixel = rendered_pixmap->samples + y * rendered_pixmap->stride;
+                            for (int x = 0; x < rendered_pixmap->w; ++x, pixel += 4) {
+                                if (pixel[3] == 0) continue;
+                                for (int c = 0; c < 3; ++c) {
+                                    pixel[c] = static_cast<unsigned char>(std::pow(
+                                        static_cast<float>(pixel[c]) / pixel[3], GAMMA) * pixel[3]);
+                                }
+                            }
+                        }
+                    } else {
+                        fz_gamma_pixmap(mupdf_context, rendered_pixmap, GAMMA);
+                    }
                 }
 
                 RenderResponse resp;
