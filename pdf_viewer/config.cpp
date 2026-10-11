@@ -22,6 +22,7 @@ float UI_SELECTED_TEXT_COLOR[3] = { 0.0f, 0.0f, 0.0f };
 float UI_SELECTED_BACKGROUND_COLOR[3] = { 1.0f, 1.0f, 1.0f };
 float UNSELECTED_SEARCH_HIGHLIGHT_COLOR[3] = { 0.0f, 0.5f, 0.5f };
 float GAMMA = 1.0f;
+float TRANSPARENT_BACKGROUND_OPACITY = 0.0f;
 bool DEBUG_DISPLAY_FREEHAND_POINTS = false;
 bool DEBUG_SMOOTH_FREEHAND_DRAWINGS = true;
 bool ADD_NEWLINES_WHEN_COPYING_TEXT = false;
@@ -954,6 +955,7 @@ ConfigManager::ConfigManager(const Path& default_path, const Path& auto_path, co
     add_float(L"smooth_scroll_speed", &SMOOTH_SCROLL_SPEED, FloatExtras{0.0f, 20.0f});
     add_float(L"smooth_scroll_drag", &SMOOTH_SCROLL_DRAG, FloatExtras{10.0f, 10000.0f});
     add_float(L"gamma", &GAMMA, FloatExtras{0.0f, 1.0f});
+    add_float(L"transparent_background_opacity", &TRANSPARENT_BACKGROUND_OPACITY, FloatExtras{0.0f, 1.0f});
     add_float(L"highlight_delete_threshold", &HIGHLIGHT_DELETE_THRESHOLD, FloatExtras{0.0f, 0.1f});
     add_float(L"tts_rate", &TTS_RATE, FloatExtras{-1.0f, 1.0f});
     add_float(L"smooth_move_max_velocity", &SMOOTH_MOVE_MAX_VELOCITY, FloatExtras{0.0f, 100000.0f});

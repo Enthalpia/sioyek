@@ -19,6 +19,7 @@ for name,pdf,transparent,commands in [
  ('custom-final','unpainted',True,'toggle_custom_color;'),
  ('dark-final','unpainted',True,'toggle_dark_mode;'),
  ('margins','unpainted',True,'fit_to_page_height;zoom_out;'),
+ ('translucent','unpainted',True,'setconfig_transparent_background_opacity(0.7);fit_to_page_height;zoom_out;'),
  ('sliced','unpainted',True,'setconfig_sliced_rendering(1);'),
  ('gamma','unpainted',True,'setconfig_gamma(0.7);')]:
  if len(sys.argv)>1 and name not in sys.argv[1:]: continue
@@ -38,8 +39,13 @@ for name,pdf,transparent,commands in [
    print(name,im.size,'transparent=',hist[0],'opaque=',hist[255],flush=True)
    assert hist[255]>1000
    if name=='margins': assert im.getpixel((0,0))[3]==0
+   if name=='translucent':
+    assert 177 <= im.getpixel((0,0))[3] <= 180
+    assert sum(hist[177:181])>1000
+    assert hist[0]==0
    if not transparent: assert hist[0]==0
-   elif pdf=='unpainted': assert hist[0]>1000
+   elif pdf=='unpainted' and name!='translucent': assert hist[0]>1000
+   elif name=='translucent': pass
    else: assert sum(1 for r,g,b,a in im.getdata() if r>200 and g>200 and b<40 and a==255)>1000
    subprocess.run(base+['--execute-command','quit'],env=env,stdout=log,stderr=log,check=True,timeout=15)
    p.wait(timeout=10)

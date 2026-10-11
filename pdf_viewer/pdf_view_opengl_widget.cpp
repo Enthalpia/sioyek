@@ -1246,7 +1246,14 @@ void PdfViewOpenGLWidget::render_page(int page_number, bool in_overview, ColorPa
 
         glBindBuffer(GL_ARRAY_BUFFER, shared_gl_objects.vertex_buffer_object);
         glBufferData(GL_ARRAY_BUFFER, sizeof(page_vertices), page_vertices, GL_DYNAMIC_DRAW);
+        if (TRANSPARENT_PAGES) {
+            // Page textures/shaders already use premultiplied alpha. Composite
+            // empty paper over the tinted canvas instead of replacing its fill.
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        }
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        if (TRANSPARENT_PAGES) glDisable(GL_BLEND);
         
         if (document_view->is_two_page_mode() && (stencils_allowed)) {
             disable_stencil();
@@ -1381,7 +1388,8 @@ void PdfViewOpenGLWidget::my_render(QPainter* painter) {
 
     if (!valid_document()) {
 
-        glClearColor(0.0f, 0.0f, 0.0f, TRANSPARENT_PAGES ? 0.0f : 1.0f);
+        if (TRANSPARENT_PAGES) clear_background_color();
+        else glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
         if (is_helper) {
@@ -3832,9 +3840,13 @@ bool PdfViewOpenGLWidget::can_use_cached_scratchpad_framebuffer() {
 
 void PdfViewOpenGLWidget::clear_background_color() {
     if (TRANSPARENT_PAGES) {
-        // The desktop also shows through the canvas outside page bounds.
-        // Transparent framebuffer pixels must have premultiplied (zero) RGB.
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        // Tint empty paper/canvas while preserving opaque PDF content.
+        // The framebuffer uses premultiplied RGB for compositor blending.
+        const float opacity = std::fmax(0.0f, std::fmin(1.0f, TRANSPARENT_BACKGROUND_OPACITY));
+        const float* background = color_mode == ColorPalette::Dark ? DARK_MODE_BACKGROUND_COLOR
+            : color_mode == ColorPalette::Custom ? CUSTOM_BACKGROUND_COLOR : BACKGROUND_COLOR;
+        glClearColor(background[0] * opacity, background[1] * opacity,
+                     background[2] * opacity, opacity);
     }
     else if (color_mode == ColorPalette::Dark) {
         glClearColor(DARK_MODE_BACKGROUND_COLOR[0], DARK_MODE_BACKGROUND_COLOR[1], DARK_MODE_BACKGROUND_COLOR[2], 1.0f);

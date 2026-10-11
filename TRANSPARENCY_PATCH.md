@@ -160,3 +160,16 @@ without creating a build-local symlink.
 
 GUI regression tests set temporary XDG roots and check native database paths.
 The disabled/painted/margins rendering checks passed after rebuilding.
+
+## Kitty-like partial background opacity
+
+`transparent_background_opacity` is a live-reloadable preference (0..1),
+used with `--transparent-pages`. Zero retains the original fully transparent
+empty paper/canvas; 1 fills them opaquely. The user's preferences set 0.7,
+matching Kitty. The fill follows background_color in normal mode,
+dark_mode_background_color in dark mode, and custom_background_color in custom
+mode. PDF content is composited over the premultiplied tinted clear color,
+so text and painted regions retain their opacity. It does not lower the
+opacity of the whole window. Default remains 0 for feature compatibility.
+The `translucent` GUI regression verifies approximately 70% alpha in empty
+regions alongside fully opaque PDF pixels and no fully transparent pixels.

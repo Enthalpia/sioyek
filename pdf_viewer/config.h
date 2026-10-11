@@ -151,3 +151,4 @@ public:
 
 // Startup-only: cached page textures and native window alpha must agree.
 extern bool TRANSPARENT_PAGES;
+extern float TRANSPARENT_BACKGROUND_OPACITY;
