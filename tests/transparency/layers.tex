@@ -1,0 +1,17 @@
+\documentclass{article}
+\usepackage{tikz,graphicx,hyperref}
+\pagestyle{empty}
+\begin{document}
+Opaque text and \hyperlink{target}{an internal link}.
+
+\begin{tikzpicture}
+\fill[red,opacity=0.5] (0,0) rectangle (2,1);
+\fill[blue,opacity=0.5] (1,0) rectangle (3,1);
+\fill[white] (0,2) rectangle (1,3);
+\fill[black] (2,2) rectangle (3,3);
+\end{tikzpicture}
+
+\includegraphics[width=3cm]{alpha-image.png}
+\newpage
+\hypertarget{target}{Second page with unpainted paper.}
+\end{document}

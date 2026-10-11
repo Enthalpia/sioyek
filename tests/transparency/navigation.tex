@@ -1,0 +1,16 @@
+\documentclass{article}
+\usepackage{hyperref,xcolor}
+\pagestyle{empty}
+\begin{document}
+Navigation fixture: see Fig.~\ref{fig:target} and Eq.~\ref{eq:target}.
+\hyperlink{destination}{Internal link to page two}.\quad
+\href{https://example.com/}{External link (copy only)}.
+\newpage
+\hypertarget{destination}{Destination on page two.}
+\begin{equation}\label{eq:target} E = mc^2 \end{equation}
+\newpage
+\begin{figure}[h]
+\textcolor{blue}{\rule{4cm}{2cm}}
+\caption{Target figure}\label{fig:target}
+\end{figure}
+\end{document}
