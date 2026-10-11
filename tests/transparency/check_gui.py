@@ -11,7 +11,7 @@ shutil.copytree(root/'pdf_viewer/shaders',folder/'shaders')
 with (folder/'latex.log').open('w') as log:
  for name in ['unpainted','painted']:
   subprocess.run(['pdflatex','-interaction=nonstopmode','-halt-on-error',f'-output-directory={folder}',str(root/f'tests/transparency/{name}.tex')],cwd=folder,stdout=log,stderr=log,check=True)
-env=os.environ.copy(); env.setdefault('QT_QPA_PLATFORM','wayland' if env.get('WAYLAND_DISPLAY') else 'xcb')
+env=os.environ.copy(); env['XDG_CONFIG_HOME']=str(folder/'config'); env['XDG_DATA_HOME']=str(folder/'data'); env.setdefault('QT_QPA_PLATFORM','wayland' if env.get('WAYLAND_DISPLAY') else 'xcb')
 for name,pdf,transparent,commands in [
  ('disabled','unpainted',False,''),
  ('painted','painted',True,''),
@@ -45,4 +45,8 @@ for name,pdf,transparent,commands in [
    p.wait(timeout=10)
   finally:
    if p.poll() is None: p.terminate(); p.wait(timeout=10)
-print(f'GUI alpha checks passed. Artifacts: {folder}',flush=True)
+assert (folder/'config/sioyek-transparent').is_dir()
+assert (folder/'data/sioyek-transparent/local.db').is_file()
+assert (folder/'data/sioyek-transparent/shared.db').is_file()
+assert not (folder/'data/local.db').exists()
+print(f'GUI alpha and XDG path checks passed. Artifacts: {folder}',flush=True)

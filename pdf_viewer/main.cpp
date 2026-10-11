@@ -234,18 +234,21 @@ void configure_paths() {
     std::string exe_path = utf8_encode(QCoreApplication::applicationFilePath().toStdWString());
 
 #ifdef SIOYEK_TRANSPARENCY_DEV
-    // Development builds never share assets, preferences, or databases with an installation.
-    standard_data_path = parent_path.slash(L"data");
+    // Keep this variant separate from stock Sioyek, using standard user locations.
+    Path config_path(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation).toStdWString());
+    config_path = config_path.slash(L"sioyek-transparent");
+    config_path.create_directories();
+    standard_data_path = Path(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdWString()).slash(L"sioyek-transparent");
     standard_data_path.create_directories();
     default_config_path = parent_path.slash(L"prefs.config");
     default_keys_path = parent_path.slash(L"keys.config");
-    user_config_paths.push_back(parent_path.slash(L"prefs_user.config"));
-    user_keys_paths.push_back(parent_path.slash(L"keys_user.config"));
+    user_config_paths.push_back(config_path.slash(L"prefs_user.config"));
+    user_keys_paths.push_back(config_path.slash(L"keys_user.config"));
     database_file_path = standard_data_path.slash(L"test.db");
     local_database_file_path = standard_data_path.slash(L"local.db");
     global_database_file_path = standard_data_path.slash(L"shared.db");
     last_opened_file_address_path = standard_data_path.slash(L"last_document_path.txt");
-    auto_config_path = standard_data_path.slash(L"auto.config");
+    auto_config_path = config_path.slash(L"auto.config");
     downloaded_papers_path = standard_data_path.slash(L"downloads");
     tutorial_path = parent_path.slash(L"tutorial.pdf");
     shader_path = parent_path.slash(L"shaders");

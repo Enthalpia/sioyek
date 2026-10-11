@@ -139,3 +139,24 @@ python3 tests/transparency/run_feature_checks.py /absolute/path/s41567-026-03254
 Passing tests establish their covered cases, not every PDF, compositor, or feature
 combination. See `tests/transparency/FEATURE_COMPATIBILITY.md` for the older
 paper suite's detailed scope.
+
+## Standard user directories (2026-10-11)
+
+The transparent variant now uses `QStandardPaths::GenericConfigLocation` and
+`GenericDataLocation`, with its own `sioyek-transparent` directory. Defaults are:
+
+- `~/.config/sioyek-transparent/`: prefs_user.config, keys_user.config, auto.config.
+- `~/.local/share/sioyek-transparent/`: SQLite databases, last-document path, downloads.
+- Executable directory: bundled prefs.config, keys.config, shaders, tutorial.pdf.
+
+XDG_CONFIG_HOME and XDG_DATA_HOME are honored. Stock Sioyek remains separate.
+Old build-local preferences/data are no longer read. Existing processes keep
+their old paths until reopened; rebuilding does not replace a running process.
+
+The wallpaper repository's `wallpaper-manager/migrate-sioyek.py` made SQLite
+backup-API snapshots and copied existing preferences/history, preserving existing
+destinations and retaining old files. `install-sioyek.py` now enables theming
+without creating a build-local symlink.
+
+GUI regression tests set temporary XDG roots and check native database paths.
+The disabled/painted/margins rendering checks passed after rebuilding.
