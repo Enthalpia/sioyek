@@ -243,3 +243,11 @@ contains(ANDROID_TARGET_ARCH,arm64-v8a) {
     ANDROID_PACKAGE_SOURCE_DIR = \
         $$PWD/android
 }
+
+# Isolated prototype: no installed assets, preferences, databases, or instance IPC.
+CONFIG(transparency_dev) {
+    TARGET = sioyek-transparency-dev
+    DEFINES += SIOYEK_TRANSPARENCY_DEV
+    LIBS -= -Lmupdf/build/release
+    LIBS += -L$$PWD/mupdf/build/release
+}
