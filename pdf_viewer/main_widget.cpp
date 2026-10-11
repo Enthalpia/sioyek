@@ -10046,6 +10046,9 @@ void MainWidget::handle_select_current_search_match() {
     std::optional<SearchResult> maybe_current_search_match = opengl_widget->get_current_search_result();
     if (maybe_current_search_match) {
         SearchResult current_search_match = maybe_current_search_match.value();
+        // Search matches can be selected before the next paint fills their rectangles.
+        if (current_search_match.rects.empty()) current_search_match.fill(doc());
+        if (current_search_match.rects.empty()) return;
         DocumentPos selection_begin_doc, selection_end_doc;
         selection_begin_doc.x = current_search_match.rects[0].x0;
         selection_begin_doc.y = (current_search_match.rects[0].y0 + current_search_match.rects[0].y1) / 2;
