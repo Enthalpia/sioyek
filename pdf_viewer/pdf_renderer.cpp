@@ -512,10 +512,12 @@ void PdfRenderer::run(int thread_index) {
     thread_contexts[thread_index] = mupdf_context;
 
     while (!(*should_quit_pointer)) {
-        pending_requests_mutex.lock();
+        // Quit can be observed with or without this lock held. RAII releases
+        // it on either exit path so the remaining workers can also stop.
+        std::unique_lock<std::mutex> pending_lock(pending_requests_mutex);
 
         while (pending_render_requests.size() == 0) {
-            pending_requests_mutex.unlock();
+            pending_lock.unlock();
             cached_response_mutex.lock();
             for (int i = 0; i < cached_responses.size(); i++) {
                 if ((cached_responses[i].thread == thread_index) && (cached_responses[i].texture == 0) && (cached_responses[i].pixmap == nullptr)) {
@@ -528,7 +530,7 @@ void PdfRenderer::run(int thread_index) {
 
             thread_busy_status[thread_index] = false;
             sleep_ms(100);
-            pending_requests_mutex.lock();
+            pending_lock.lock();
         }
         if (*should_quit_pointer) break;
         //cout << "worker thread running ... pending requests: " << pending_render_requests.size() << endl;
@@ -565,7 +567,7 @@ void PdfRenderer::run(int thread_index) {
 
         cached_response_mutex.unlock();
         pending_render_requests.pop_back();
-        pending_requests_mutex.unlock();
+        pending_lock.unlock();
         thread_rendering_mutex[thread_index].lock();
         thread_busy_status[thread_index] = true;
 
