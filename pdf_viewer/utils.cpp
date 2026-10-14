@@ -137,9 +137,12 @@ void get_flat_toc(const std::vector<TocNode*>& roots, std::vector<std::wstring>&
 }
 
 TocNode* get_toc_node_from_indices_helper(const std::vector<TocNode*>& roots, const std::vector<int>& indices, int pointer) {
-    assert(pointer >= 0);
+    if (pointer < 0 || pointer >= static_cast<int>(indices.size())) {
+        return nullptr;
+    }
 
-    if (pointer >= roots.size()){
+    const int selected_index = indices[pointer];
+    if (selected_index < 0 || selected_index >= static_cast<int>(roots.size())) {
         return nullptr;
     }
 
