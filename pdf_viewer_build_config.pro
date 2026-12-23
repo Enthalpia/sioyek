@@ -251,3 +251,11 @@ CONFIG(transparency_dev) {
     LIBS -= -Lmupdf/build/release
     LIBS += -L$$PWD/mupdf/build/release
 }
+
+# Packaged standalone sioyek-transparent build using standard Linux FHS paths.
+CONFIG(sioyek_transparent) {
+    TARGET = sioyek-transparent
+    DEFINES += SIOYEK_TRANSPARENT_APP LINUX_STANDARD_PATHS
+    LIBS -= -Lmupdf/build/release
+    LIBS += -L$$PWD/mupdf/build/release
+}

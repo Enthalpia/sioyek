@@ -87,6 +87,8 @@ std::string APPLICATION_VERSION = "2.0.0";
 int DATABASE_VERSION = 2;
 #ifdef SIOYEK_TRANSPARENCY_DEV
 std::wstring APPLICATION_NAME = L"sioyek-transparency-dev";
+#elif defined(SIOYEK_TRANSPARENT_APP)
+std::wstring APPLICATION_NAME = L"sioyek-transparent";
 #else
 std::wstring APPLICATION_NAME = L"sioyek";
 #endif
@@ -233,26 +235,33 @@ void configure_paths() {
     Path parent_path(QCoreApplication::applicationDirPath().toStdWString());
     std::string exe_path = utf8_encode(QCoreApplication::applicationFilePath().toStdWString());
 
-#ifdef SIOYEK_TRANSPARENCY_DEV
-    // Keep this variant separate from stock Sioyek, using standard user locations.
-    Path config_path(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation).toStdWString());
-    config_path = config_path.slash(L"sioyek-transparent");
-    config_path.create_directories();
-    standard_data_path = Path(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdWString()).slash(L"sioyek-transparent");
-    standard_data_path.create_directories();
-    default_config_path = parent_path.slash(L"prefs.config");
-    default_keys_path = parent_path.slash(L"keys.config");
-    user_config_paths.push_back(config_path.slash(L"prefs_user.config"));
-    user_keys_paths.push_back(config_path.slash(L"keys_user.config"));
-    database_file_path = standard_data_path.slash(L"test.db");
-    local_database_file_path = standard_data_path.slash(L"local.db");
-    global_database_file_path = standard_data_path.slash(L"shared.db");
-    last_opened_file_address_path = standard_data_path.slash(L"last_document_path.txt");
-    auto_config_path = config_path.slash(L"auto.config");
-    downloaded_papers_path = standard_data_path.slash(L"downloads");
-    tutorial_path = parent_path.slash(L"tutorial.pdf");
-    shader_path = parent_path.slash(L"shaders");
-    return;
+#if defined(SIOYEK_TRANSPARENCY_DEV) || defined(SIOYEK_TRANSPARENT_APP)
+    {
+        // Keep this variant separate from stock Sioyek, using standard user locations.
+        Path config_path(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation).toStdWString());
+        config_path = config_path.slash(L"sioyek-transparent");
+        config_path.create_directories();
+        standard_data_path = Path(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation).toStdWString()).slash(L"sioyek-transparent");
+        standard_data_path.create_directories();
+#if defined(SIOYEK_TRANSPARENT_APP) && defined(LINUX_STANDARD_PATHS)
+        Path read_only_data_path = Path(L"/usr/share/sioyek-transparent");
+#else
+        Path read_only_data_path = parent_path;
+#endif
+        default_config_path = read_only_data_path.slash(L"prefs.config");
+        default_keys_path = read_only_data_path.slash(L"keys.config");
+        user_config_paths.push_back(config_path.slash(L"prefs_user.config"));
+        user_keys_paths.push_back(config_path.slash(L"keys_user.config"));
+        database_file_path = standard_data_path.slash(L"test.db");
+        local_database_file_path = standard_data_path.slash(L"local.db");
+        global_database_file_path = standard_data_path.slash(L"shared.db");
+        last_opened_file_address_path = standard_data_path.slash(L"last_document_path.txt");
+        auto_config_path = config_path.slash(L"auto.config");
+        downloaded_papers_path = standard_data_path.slash(L"downloads");
+        tutorial_path = read_only_data_path.slash(L"tutorial.pdf");
+        shader_path = read_only_data_path.slash(L"shaders");
+        return;
+    }
 #endif
     shader_path = parent_path.slash(L"shaders");
 
@@ -827,12 +836,16 @@ int main(int argc, char* args[]) {
     std::string instance_name_string = "sioyek";
 #ifdef SIOYEK_TRANSPARENCY_DEV
     instance_name_string = "sioyek-transparency-dev";
+#elif defined(SIOYEK_TRANSPARENT_APP)
+    instance_name_string = TRANSPARENT_PAGES ? "sioyek-transparent" : "sioyek-transparent-opaque";
 #endif
     char* instance_name = get_argv_value(argc, args, "--instance-name");
 
+#ifndef SIOYEK_TRANSPARENT_APP
     if (TRANSPARENT_PAGES && instance_name == nullptr) {
         instance_name_string += "-transparent";
     }
+#endif
 
     if (instance_name) {
         instance_name_string = instance_name;
